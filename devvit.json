@@ -1,12 +1,24 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
   "name": "wattline",
+  "permissions": {
+    "redis": true,
+    "reddit": {
+      "enable": true,
+      "scope": "user",
+      "asUser": ["SUBMIT_COMMENT", "SUBMIT_POST"]
+    }
+  },
   "post": {
     "dir": "dist/client",
     "entrypoints": {
       "default": {
         "inline": true,
-        "entry": "splash.html"
+        "entry": "splash.html",
+        "height": "tall",
+        "styles": {
+          "backgroundColorDark": "#0F172AFF"
+        }
       },
       "game": {
         "entry": "game.html"
@@ -17,29 +29,38 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "0 0 * * *"
+      }
+    }
+  },
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "wattline",
+        "label": "wattline: Post Today's Puzzle",
+        "description": "Publish today's daily wattline puzzle if not yet posted",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/post-create"
+        "endpoint": "/internal/menu/post-daily"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
+        "label": "wattline: Post Test Puzzle",
+        "description": "Create an unpinned test puzzle for any difficulty mode",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/post-test"
       }
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "testPuzzleForm": "/internal/form/test-puzzle"
   },
   "triggers": {
-    "onAppInstall": "/internal/triggers/on-app-install"
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onPostDelete": "/internal/triggers/on-post-delete"
   },
   "scripts": {
     "dev": "vite build --watch",

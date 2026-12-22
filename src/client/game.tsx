@@ -1,72 +1,152 @@
 import './index.css';
 
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { navigateTo } from '@devvit/web/client';
-import { useCounter } from './hooks/useCounter';
+import type { GetPuzzleResponse } from '../shared/api';
+import { generateDailyPuzzle } from '../shared/generator';
+import { formatUtcDate } from '../shared/schedule';
+import { getAmbientGlowForTitle } from '../shared/themes';
+import { PlayView } from './game/PlayView';
+import { Studio } from './game/Studio';
+
+type AppTab = 'play' | 'studio';
+
+function buildLocalFallbackResponse(): GetPuzzleResponse {
+  const dateKey = formatUtcDate(new Date());
+  const daily = generateDailyPuzzle(dateKey);
+  return {
+    puzzle: {
+      postId: 'local-preview',
+      puzzleNumber: daily.puzzleNumber,
+      dateKey: daily.dateKey,
+      title: daily.title,
+      mode: daily.mode,
+      modeLabel: daily.modeLabel,
+      allowedTools: daily.allowedTools,
+      par: daily.par,
+      optimalWatts: daily.optimalWatts,
+      board: daily.board,
+      isDaily: true,
+      isCommunity: false,
+    },
+    userState: {
+      solved: false,
+      streak: {
+        currentStreak: 0,
+        maxStreak: 0,
+        totalSolves: 0,
+        underParCount: 0,
+      },
+    },
+    solveCount: 0,
+  };
+}
 
 export const App = () => {
-  const { count, username, loading, increment, decrement } = useCounter();
+  const [tab, setTab] = useState<AppTab>('play');
+  const [puzzleData, setPuzzleData] = useState<GetPuzzleResponse | null>(null);
+  const [isOfflinePreview, setIsOfflinePreview] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/puzzle')
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data: GetPuzzleResponse = await res.json();
+        return data;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setPuzzleData(data);
+          setIsOfflinePreview(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPuzzleData(buildLocalFallbackResponse());
+          setIsOfflinePreview(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const ambientGlow =
+    tab === 'studio'
+      ? 'rgba(34, 211, 238, 0.14)'
+      : getAmbientGlowForTitle(puzzleData?.puzzle.title);
+  const backdropStyle: CSSProperties & Record<string, string> = {
+    '--lumen-ambient': ambientGlow,
+  };
+
   return (
-    <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
-      <img
-        className="object-contain w-1/2 max-w-[250px] mx-auto"
-        src="/snoo.png"
-        alt="Snoo"
-      />
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-gray-100">
-          {username ? `Hey ${username} 👋` : ''}
-        </h1>
-        <p className="text-base text-center text-gray-600 dark:text-gray-300">
-          Edit{' '}
-          <span className="bg-[#e5ebee] dark:bg-gray-700 px-1 py-0.5 rounded">
-            src/client/game.tsx
-          </span>{' '}
-          to get started.
-        </p>
-      </div>
-      <div className="flex items-center justify-center mt-5">
-        <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-14 h-14 text-[2.5em] rounded-full cursor-pointer font-mono leading-none transition-colors hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={decrement}
-          disabled={loading}
-        >
-          -
-        </button>
-        <span className="text-[1.8em] font-medium mx-5 min-w-[50px] text-center leading-none text-gray-900 dark:text-white">
-          {loading ? '...' : count}
-        </span>
-        <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-14 h-14 text-[2.5em] rounded-full cursor-pointer font-mono leading-none transition-colors hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={increment}
-          disabled={loading}
-        >
-          +
-        </button>
-      </div>
-      <footer className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 text-[0.8em] text-gray-600 dark:text-gray-400">
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
-        </button>
-      </footer>
+    <div
+      style={backdropStyle}
+      className="lumen-backdrop flex h-[100dvh] w-full flex-col overflow-hidden text-slate-100"
+    >
+      {/* Compact Top Navigation Tabs */}
+      <header className="flex w-full items-center justify-between border-b border-[#1E293B] bg-[#0B1222]/90 px-3 py-1.5 backdrop-blur-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs font-bold tracking-widest text-slate-100">
+            WATTLINE
+          </span>
+          {isOfflinePreview ? (
+            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+              LOCAL PREVIEW
+            </span>
+          ) : null}
+        </div>
+
+        <nav className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-0.5">
+          <button
+            type="button"
+            onClick={() => setTab('play')}
+            className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              tab === 'play'
+                ? 'bg-slate-800 text-amber-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Play
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('studio')}
+            className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              tab === 'studio'
+                ? 'bg-slate-800 text-cyan-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Studio
+          </button>
+        </nav>
+      </header>
+
+      {/* Active Mode Body */}
+      {tab === 'play' ? (
+        puzzleData ? (
+          <PlayView
+            puzzle={puzzleData.puzzle}
+            initialUserState={puzzleData.userState}
+            initialHeatmap={puzzleData.heatmap}
+            initialEfficiencyPct={puzzleData.efficiencyPct}
+            initialUniqueness={puzzleData.uniquenessCallout}
+            initialSolveCount={puzzleData.solveCount}
+            isOfflinePreview={isOfflinePreview}
+          />
+        ) : (
+          <div className="flex flex-1 items-center justify-center font-mono text-xs text-slate-400">
+            Illuminating blueprint...
+          </div>
+        )
+      ) : (
+        <Studio isOfflinePreview={isOfflinePreview} />
+      )}
     </div>
   );
 };

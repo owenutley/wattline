@@ -1,39 +1,59 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import { publishDailyPuzzle } from '../core/daily';
 
 export const menu = new Hono();
 
-menu.post('/post-create', async (c) => {
+menu.post('/post-daily', async (c) => {
   try {
-    const post = await createPost();
-
+    const result = await publishDailyPuzzle({ forceNewPost: false });
+    if (result.alreadyExisted) {
+      return c.json<UiResponse>(
+        {
+          showToast: `Today's WATTLINE #${result.puzzle.puzzleNumber} is already posted!`,
+          navigateTo: result.postUrl,
+        },
+        200
+      );
+    }
     return c.json<UiResponse>(
       {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
+        navigateTo: result.postUrl,
       },
       200
     );
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
+    console.error('Menu post-daily failed:', error);
     return c.json<UiResponse>(
       {
-        showToast: 'Failed to create post',
+        showToast: "Failed to post today's wattline puzzle.",
       },
       400
     );
   }
 });
 
-menu.post('/example-form', async (c) => {
+menu.post('/post-test', async (c) => {
   return c.json<UiResponse>(
     {
       showForm: {
-        name: 'exampleForm',
+        name: 'testPuzzleForm',
         form: {
-          title: 'Example form',
-          fields: [{ name: 'message', label: 'Message', type: 'string' }],
+          title: 'wattline: Post Test Puzzle',
+          fields: [
+            {
+              name: 'dayOfWeek',
+              label: 'Difficulty Mode',
+              type: 'select',
+              defaultValue: ['1'],
+              options: [
+                { label: 'Mon–Tue (Pure Geometry)', value: '1' },
+                { label: 'Wed–Thu (Chromatic)', value: '3' },
+                { label: 'Fri–Sat (Stained Glass)', value: '5' },
+                { label: 'Sunday (Community Blueprint / Fallback)', value: '0' },
+              ],
+            },
+          ],
         },
       },
     },

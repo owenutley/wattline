@@ -1,22 +1,44 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
+import { publishDailyPuzzle } from '../core/daily';
 
-type ExampleFormValues = {
-  message?: string;
+type TestPuzzleFormValues = {
+  dayOfWeek?: string[] | string;
 };
 
 export const forms = new Hono();
 
-forms.post('/example-submit', async (c) => {
-  const { message } = await c.req.json<ExampleFormValues>();
-  const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+forms.post('/test-puzzle', async (c) => {
+  try {
+    const body = await c.req.json<TestPuzzleFormValues>();
+    const rawDay = Array.isArray(body.dayOfWeek)
+      ? body.dayOfWeek[0]
+      : body.dayOfWeek;
+    const parsedDay = Number.parseInt(rawDay ?? '1', 10);
+    const overrideDayOfWeek =
+      Number.isInteger(parsedDay) && parsedDay >= 0 && parsedDay <= 6
+        ? parsedDay
+        : 1;
 
-  return c.json<UiResponse>(
-    {
-      showToast: trimmedMessage
-        ? `Form says: ${trimmedMessage}`
-        : 'Form submitted with no message',
-    },
-    200
-  );
+    const result = await publishDailyPuzzle({
+      forceNewPost: true,
+      overrideDayOfWeek,
+    });
+
+    return c.json<UiResponse>(
+      {
+        showToast: `Created test puzzle (${result.puzzle.modeLabel})`,
+        navigateTo: result.postUrl,
+      },
+      200
+    );
+  } catch (error) {
+    console.error('Form test-puzzle failed:', error);
+    return c.json<UiResponse>(
+      {
+        showToast: 'Failed to create test puzzle.',
+      },
+      400
+    );
+  }
 });
